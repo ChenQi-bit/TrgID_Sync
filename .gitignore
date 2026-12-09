@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+.smoke-*/
+examples/run_output/
+交集结果/
+~$*.xlsx
+*.log
