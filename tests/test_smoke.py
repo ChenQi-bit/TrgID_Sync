@@ -18,7 +18,9 @@ from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "TrgID_Sync.py"
-EXAMPLES = ROOT / "examples"
+EXE = os.environ.get("TRGID_SYNC_EXE")
+COMMAND = [str(Path(EXE).resolve())] if EXE else [sys.executable, str(MAIN)]
+EXAMPLES = (Path(COMMAND[0]).parent if EXE else ROOT) / "examples"
 XML_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
@@ -39,11 +41,11 @@ def _run_cli(
     sheet_b: str,
     output_dir: Path,
     temp_root: Path,
+    *options: str,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
-            sys.executable,
-            str(MAIN),
+            *COMMAND,
             "--cli",
             str(file_a),
             sheet_a,
@@ -51,10 +53,12 @@ def _run_cli(
             sheet_b,
             "--out",
             str(output_dir),
+            *options,
         ],
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8" if EXE else None,
         errors="replace",
         env=_subprocess_env(temp_root),
         check=False,
@@ -84,11 +88,13 @@ def _ids_from_workbook(path: Path) -> list[str]:
                 break
         if id_column is None:
             raise AssertionError(f"TrgID header not found in {path.name}")
-        return [
-            str(row[id_column - 1].value)
-            for row in sheet.iter_rows(min_row=header_row + 1)
-            if row[id_column - 1].value not in (None, "")
-        ]
+        ids = []
+        for row in sheet.iter_rows(min_row=header_row + 1):
+            cell = row[id_column - 1]
+            if not isinstance(cell.value, str) or cell.number_format != "@":
+                raise AssertionError(f"Expected a text ID at {cell.coordinate} in {path.name}")
+            ids.append(cell.value)
+        return ids
     finally:
         workbook.close()
 
@@ -143,10 +149,11 @@ class SmokeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix=".smoke-", dir=ROOT) as temporary:
             temporary_root = Path(temporary)
             environment = subprocess.run(
-                [sys.executable, str(MAIN), "--check-env"],
+                [*COMMAND, "--check-env"],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8" if EXE else None,
                 errors="replace",
                 env=_subprocess_env(temporary_root),
                 check=False,
@@ -163,25 +170,7 @@ class SmokeTest(unittest.TestCase):
                 "90000000000000002",
             ]
             output_dir = temporary_root / "positive-output"
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(MAIN),
-                    "--cli",
-                    str(input_a),
-                    "SheetA",
-                    str(input_b),
-                    "SheetB",
-                    "--out",
-                    str(output_dir),
-                ],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                errors="replace",
-                env=_subprocess_env(temporary_root),
-                check=False,
-            )
+            result = _run_cli(input_a, "SheetA", input_b, "SheetB", output_dir, temporary_root)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("最终状态：PASS", result.stdout)
             candidates = sorted(
@@ -193,6 +182,49 @@ class SmokeTest(unittest.TestCase):
                 self.assertEqual(_ids_from_workbook(candidate), expected_ids)
 
         self.assertEqual({path: _sha256(path) for path in before}, before)
+
+    def test_base_b_and_exclusive_rows(self) -> None:
+        with tempfile.TemporaryDirectory(prefix=".smoke-", dir=ROOT) as temporary:
+            root = Path(temporary)
+            out = root / "result"
+            result = _run_cli(
+                EXAMPLES / "demo_a.xlsx", "SheetA", EXAMPLES / "demo_b.xlsx", "SheetB",
+                out, root, "--base", "B", "--only-a", "--only-b",
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            files = sorted(out.rglob("*.xlsx"))
+            self.assertEqual(len(files), 4)
+            for side, exclusive in (("A", [6, 7]), ("B", [4, 8])):
+                for kind, suffixes in (("交集", [5, 2, 1, 3]), ("独有", exclusive)):
+                    matches = [f for f in files if f.match(f"{side}_*_{kind}.xlsx")]
+                    self.assertEqual(len(matches), 1)
+                    self.assertEqual(_ids_from_workbook(matches[0]),
+                                     [f"9000000000000000{i}" for i in suffixes])
+            reports = list(out.rglob("匹配报告.txt"))
+            self.assertEqual(len(reports), 1)
+            self.assertIn("共同事件数量：4", reports[0].read_text(encoding="utf-8-sig"))
+
+    def test_zero_intersection_without_report(self) -> None:
+        with tempfile.TemporaryDirectory(prefix=".smoke-", dir=ROOT) as temporary:
+            root = Path(temporary)
+            out = root / "result"
+            disjoint = root / "disjoint.xlsx"
+            workbook = load_workbook(EXAMPLES / "demo_b.xlsx")
+            try:
+                for index, cell in enumerate(workbook.active["C"][1:], start=1):
+                    cell.value = f"8000000000000000{index}"
+                workbook.save(disjoint)
+            finally:
+                workbook.close()
+            result = _run_cli(
+                EXAMPLES / "demo_a.xlsx", "SheetA", disjoint, "SheetB", out, root, "--no-report",
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            outputs = list(out.rglob("*.xlsx"))
+            self.assertEqual(len(outputs), 2)
+            for path in outputs:
+                self.assertEqual(_ids_from_workbook(path), [])
+            self.assertEqual(list(out.rglob("匹配报告.txt")), [])
 
     def test_no_theme_workbook_is_accepted(self) -> None:
         input_b = EXAMPLES / "demo_b.xlsx"

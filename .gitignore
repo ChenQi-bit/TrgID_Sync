@@ -6,3 +6,4 @@ examples/run_output/
 交集结果/
 ~$*.xlsx
 *.log
+dist/

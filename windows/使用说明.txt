@@ -1,0 +1,19 @@
+TrgID Sync v1.0.1 | Windows x64 便携版
+
+先把整个 ZIP 解压到可写目录，保留 _internal 文件夹。无需另外安装 Python 或 Excel。
+
+双击 TrgID_Sync.exe。用两个“浏览…”按钮分别选取 examples 中的
+demo_a.xlsx（SheetA）和 demo_b.xlsx（SheetB），点击“开始匹配并输出”。
+两个示例各有 6 条记录，其中 4 条共有、各 2 条独有。示例均为合成数据。
+默认按 A 表顺序对齐，在程序旁的“交集结果”目录按批次保存两张交集表和匹配报告。
+窗口标题沿用原版的“V1.0.1 测试版”。
+
+也可以在解压目录的 PowerShell 运行
+.\TrgID_Sync_CLI.exe --check-env
+.\TrgID_Sync_CLI.exe --cli examples\demo_a.xlsx SheetA examples\demo_b.xlsx SheetB --out demo-output
+
+请确保 TrgID 是 17 位 ASCII 数字文本。已被 Excel 改写的数字无法恢复。
+匹配报告包含本地文件路径，公开分享前请检查内容。
+
+项目 https://github.com/ChenQi-bit/TrgID_Sync
+程序许可证见 LICENSE，第三方许可见 licenses。此便携包未做代码签名。

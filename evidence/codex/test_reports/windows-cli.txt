@@ -1,0 +1,12 @@
+test_base_b_and_exclusive_rows (test_smoke.SmokeTest.test_base_b_and_exclusive_rows) ... ok
+test_duplicate_id_is_rejected_without_formal_output (test_smoke.SmokeTest.test_duplicate_id_is_rejected_without_formal_output) ... ok
+test_environment_and_cli (test_smoke.SmokeTest.test_environment_and_cli) ... ok
+test_formula_without_cached_value_is_rejected (test_smoke.SmokeTest.test_formula_without_cached_value_is_rejected) ... ok
+test_invalid_id_is_rejected_without_formal_output (test_smoke.SmokeTest.test_invalid_id_is_rejected_without_formal_output) ... ok
+test_no_theme_workbook_is_accepted (test_smoke.SmokeTest.test_no_theme_workbook_is_accepted) ... ok
+test_zero_intersection_without_report (test_smoke.SmokeTest.test_zero_intersection_without_report) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.715s
+
+OK
